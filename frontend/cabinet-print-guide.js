@@ -2,7 +2,7 @@ import { fetchCabinetOrder, fetchCabinetPublic } from './release-media-cabinet.j
 import { readMediaOrder } from './release-media-store.js';
 import { ATTACHMENTS } from './reader-attachment.js';
 import { guideMatchesNotice, readGuideSlip } from './reader-guides.js';
-import { makeFieldPacket, readFieldPacket } from './field-guide-packet.js';
+import { makeFieldPacket, readFieldPacket, sha256Text } from './field-guide-packet.js';
 
 const PACKET = 'station-cabinet-print-work';
 const RETURN = 'station-cabinet-print-return';
@@ -40,7 +40,8 @@ export async function prepareCabinetPrint(active, guide) {
   const { order, item, text } = await currentPrintMaterial(active.site, guide.topic);
   if (!guideMatchesNotice(guide, order.delivery)) throw new Error('柜内纸面资料不是本次值守使用的正式发布。');
   return {
-    type: PACKET, formatVersion: 1, packet: makeFieldPacket(active, [guide], [{ text }]),
+    type: PACKET, formatVersion: 1,
+    packet: await makeFieldPacket(active, [{ guide, text, issuedAt: new Date().toISOString() }]),
     cabinet: { orderId: order.id, manifestDigest: order.manifestDigest, fileDigest: item.sha256 },
   };
 }
@@ -52,9 +53,9 @@ export async function readCabinetPrint(text) {
       || !DIGEST.test(source.manifestDigest) || !DIGEST.test(source.fileDigest)) {
     throw new Error('请选择介质柜签出的纸件资料。');
   }
-  const packet = readFieldPacket(JSON.stringify(work.packet));
+  const packet = await readFieldPacket(JSON.stringify(work.packet));
   if (packet.entries.length !== 1
-      || await checksum(new TextEncoder().encode(packet.entries[0].text)) !== source.fileDigest) {
+      || await sha256Text(packet.entries[0].text) !== source.fileDigest) {
     throw new Error('纸件资料与已核柜内原件不符。');
   }
   return { ...packet, cabinet: { orderId: source.orderId, manifestDigest: source.manifestDigest, fileDigest: source.fileDigest } };

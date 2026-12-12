@@ -5,6 +5,7 @@ import { guideMatchesNotice, guidesForSite } from './reader-guides.js';
 import { makeContinuation } from './shuttle-continuation.js';
 
 const PREFIX = 'release-verify-desk:shuttle:';
+const ROUND_CLAIMS = 'release-verify-desk:shuttle-round-claims';
 const RESERVATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const shiftFields = ['site', 'version', 'buildId', 'publishedAt', 'receivedAt', 'activatedAt'];
 export const reservationStatuses = {
@@ -16,6 +17,28 @@ export const reservationStatuses = {
 
 export function reservationKey(id) {
   return PREFIX + id;
+}
+
+function roundClaimKey(site, roundId, topic) {
+  return JSON.stringify([site, roundId, topic]);
+}
+
+// A round and topic together claim exactly one reservation number. A re-issued field packet
+// cannot mint a second number for a traveler already handled in the same round.
+function claimedReservation(site, roundId, topic) {
+  if (!site || !roundId || !topic) return undefined;
+  const id = readRecords(ROUND_CLAIMS)[roundClaimKey(site, roundId, topic)];
+  if (!RESERVATION_ID.test(id ?? '')) return undefined;
+  const record = readRecords(reservationKey(id));
+  return record.id === id && record.site === site ? record : undefined;
+}
+
+function claimRound(site, roundId, topic, id) {
+  if (!site || !roundId || !topic) return;
+  const claims = readRecords(ROUND_CLAIMS);
+  const key = roundClaimKey(site, roundId, topic);
+  if (claims[key] && claims[key] !== id) return;
+  localStorage.setItem(ROUND_CLAIMS, JSON.stringify({ ...claims, [key]: id }));
 }
 
 function transferredReservationKey(site, id) {
@@ -43,7 +66,9 @@ export function sameShift(shift, expected) {
 export function reserveShuttle(site, expected) {
   const current = siteNotice(site);
   if (!sameShift(current, expected)) throw new Error('本站值守已变更，请返回站点现行指引重新核对。');
-  return createReservation(site, current, crypto.randomUUID());
+  const key = reservationKey(crypto.randomUUID());
+  const reserve = () => createReservation(site, current, key.slice(-36));
+  return navigator.locks ? navigator.locks.request(key, reserve) : reserve();
 }
 
 function createReservation(site, current, id, extra) {
@@ -55,22 +80,40 @@ function createReservation(site, current, id, extra) {
   return record;
 }
 
-export function reserveFromGuide(site, { id, guide }) {
-  const key = reservationKey(id);
+export function reserveFromGuide(site, { id, guide, roundId, topic }) {
+  const normalized = id.trim().toLowerCase();
+  const key = reservationKey(normalized);
+  const guideTopic = topic ?? guide?.topic;
   const reserve = () => {
+    const claimed = claimedReservation(site, roundId, guideTopic);
+    if (claimed) {
+      // A replacement packet still names the number already handled this round. Retain the
+      // original number and its first booking/check-in/fulfilment times.
+      if (claimed.status === 'fulfilled') return claimed;
+      return claimed;
+    }
     const existing = readRecords(key);
     if (existing.id) {
       if (existing.site !== site || existing.guide?.id !== guide.id) {
         throw new Error('这份导引凭据已对应另一笔预约。');
       }
+      claimRound(site, roundId, existing.guide.topic, existing.id);
       return existing;
     }
     const current = siteNotice(site);
     if (!guideMatchesNotice(guide, current)) throw new Error('这份导引不对应本站正在使用的正式简报。');
-    return createReservation(site, current, id, { guide });
+    const created = createReservation(site, current, normalized, { guide, ...(roundId ? { roundId } : {}) });
+    claimRound(site, roundId, guide.topic, created.id);
+    return created;
   };
   return navigator.locks ? navigator.locks.request(key, reserve) : reserve();
 }
+
+// Look up the reservation that a round already assigned to a topic, without creating anything.
+export function findRoundReservation(site, roundId, topic) {
+  return claimedReservation(site, roundId, topic);
+}
+
 
 export function issueContinuation(site, id, destination) {
   const prepare = () => {

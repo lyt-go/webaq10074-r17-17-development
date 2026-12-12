@@ -38,6 +38,26 @@
       <output id="shuttle-cabinet-paper-result" role="status"></output>
     </section>
     <section>
+      <h2>柜台办理结果交接</h2>
+      <form id="shuttle-counter-export">
+        <label>本站预约号 <input id="shuttle-counter-export-id" required maxlength="36"></label>
+        <button>下载本笔实际办理结果</button>
+      </form>
+      <output id="shuttle-counter-export-result" role="status"></output>
+      <form id="shuttle-counter-batch">
+        <label>本站预约号（每行一笔）
+          <textarea id="shuttle-counter-batch-ids" rows="3" required></textarea>
+        </label>
+        <button>下载本批实际办理结果</button>
+      </form>
+      <output id="shuttle-counter-batch-result" role="status"></output>
+      <form id="shuttle-counter-import">
+        <label>柜台办理结果 <input id="shuttle-counter-result-file" type="file" accept=".json,application/json" required></label>
+        <button>导入并核对本笔实际办理</button>
+      </form>
+      <output id="shuttle-counter-import-result" role="status"></output>
+    </section>
+    <section>
       <h2>移交已办结预约</h2>
       <a id="shuttle-archive-link">打开本站接驳档案席</a>
       <form id="shuttle-archive-export">

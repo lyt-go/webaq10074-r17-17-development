@@ -12,7 +12,14 @@
     <h1>站点导引包</h1>
     <section>
       <h2>签出值守资料</h2>
+      <fieldset id="field-topics">
+        <legend>本次签出主题</legend>
+      </fieldset>
       <button id="field-download" type="button">下载本站导引包</button>
+      <button id="field-reissue" type="button" disabled>按同一轮补出所缺主题</button>
+      <output id="field-reissue-status" role="status"></output>
+      <ul id="field-missing"></ul>
+      <output id="field-missing-status" role="status"></output>
       <label>柜内纸面导引
         <select id="field-cabinet-topic"></select>
       </label>
@@ -28,6 +35,20 @@
       <button id="field-slip" type="button" disabled>下载预约凭据</button>
       <button id="field-return-print" type="button" disabled>确认交付纸件并下载领用回条</button>
       <output id="field-target-status" role="status"></output>
+    </section>
+    <section>
+      <h2>查回本笔实际办理</h2>
+      <form id="field-counter-import">
+        <label>柜台办理结果 <input id="field-counter-file" type="file" accept=".json,application/json" required></label>
+        <button>导入柜台实际办理</button>
+      </form>
+      <output id="field-counter-status" role="status"></output>
+      <form id="field-lookup">
+        <label>预约号 <input id="field-lookup-code" required maxlength="36"></label>
+        <button>查回真实号码和时刻</button>
+      </form>
+      <output id="field-lookup-status" role="status"></output>
+      <p id="field-lookup-result"></p>
     </section>
   </main>
   <script type="module" src="./field-guide-page.js"></script>

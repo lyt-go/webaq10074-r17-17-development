@@ -12,7 +12,7 @@ export function guideMatchesNotice(guide, notice) {
     && guide.publishedAt === notice.publishedAt);
 }
 
-function readGuide(value) {
+export function readGuide(value) {
   const { id, site, topic, version, buildId, publishedAt } = value ?? {};
   if (!ID.test(id ?? '') || typeof site !== 'string' || !site || site !== site.trim() || site.length > 80
       || !Object.hasOwn(GUIDE_TOPICS, topic) || !VERSION.test(version ?? '') || !BUILD.test(buildId ?? '')
@@ -60,7 +60,11 @@ export function readGuideSlip(text, site) {
       || typeof value.guideId !== 'string') throw new Error('请选择读者下载的导引凭据。');
   const guide = guidesForSite(site).find(item => item.id === value.guideId && item.site === site);
   if (!guide) throw new Error('本站没有核对过这份正式导引。');
-  return { id: value.id.toLowerCase(), guide };
+  const slip = { id: value.id.toLowerCase(), guide };
+  if (typeof value.roundId === 'string' && value.roundId) slip.roundId = value.roundId;
+  if (Object.hasOwn(GUIDE_TOPICS, value.topic)) slip.topic = value.topic;
+  if (typeof value.issuedAt === 'string' && Number.isFinite(Date.parse(value.issuedAt))) slip.issuedAt = value.issuedAt;
+  return slip;
 }
 
 export function guideTitle(guide) {

@@ -4,6 +4,8 @@ import { GUIDE_TOPICS, guideTitle, readGuideSlip } from './reader-guides.js';
 import { SITE_NOTICES, siteNotice } from './site-notice-store.js';
 import { openAttachment } from './reader-attachment.js';
 import { readContinuation } from './shuttle-continuation.js';
+import { makeCounterBatch, makeCounterResult, readCounterBatch } from './counter-result.js';
+import { rememberFieldResult } from './field-guide-round-store.js';
 import {
   acceptShuttleTransfer, activateTransfer, createShuttleTransfer, findShuttleAcceptance,
   readShuttleTransfer, readTransferAcceptance, releaseTransfer,
@@ -180,6 +182,70 @@ document.querySelector('#shuttle-cabinet-paper-intake').addEventListener('submit
     paperResult.textContent = `已凭纸面回条登记本站预约 ${record.id}。`;
   } catch (error) {
     if (paperInput.files[0] === file) paperResult.textContent = error.message;
+  }
+});
+
+const counterExportResult = document.querySelector('#shuttle-counter-export-result');
+document.querySelector('#shuttle-counter-export').addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    const id = document.querySelector('#shuttle-counter-export-id').value;
+    const record = makeCounterResult(site, id);
+    downloadJSON(record, `counter-result-${record.voucherId}.json`);
+    counterExportResult.textContent = `${record.voucherId} · ${reservationStatuses[record.status]} · 预约 ${record.reservedAt}`
+      + `${record.checkedInAt ? ` · 报到 ${record.checkedInAt}` : ''}${record.settledAt ? ` · 兑现 ${record.settledAt}` : ''}`;
+  } catch (error) {
+    counterExportResult.textContent = error.message;
+  }
+});
+
+const counterBatchResult = document.querySelector('#shuttle-counter-batch-result');
+document.querySelector('#shuttle-counter-batch').addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    const ids = document.querySelector('#shuttle-counter-batch-ids').value.split(/\r?\n/);
+    const batch = makeCounterBatch(site, ids);
+    downloadJSON(batch, `counter-results-${batch.id}.json`);
+    counterBatchResult.textContent = `已导出 ${batch.results.length} 笔本批实际办理结果。`;
+  } catch (error) {
+    counterBatchResult.textContent = error.message;
+  }
+});
+
+const counterFile = document.querySelector('#shuttle-counter-result-file');
+const counterImportResult = document.querySelector('#shuttle-counter-import-result');
+document.querySelector('#shuttle-counter-import').addEventListener('submit', async event => {
+  event.preventDefault();
+  const file = counterFile.files[0];
+  if (!file || !site) return;
+  try {
+    const results = readCounterBatch(await file.text(), site);
+    if (counterFile.files[0] !== file) return;
+    const lines = [];
+    for (const result of results) {
+      const local = findReservation(site, result.voucherId);
+      // The counter's facts are authoritative for the number and times it actually used. If the
+      // local seat has no record yet, keep the fact in the round so a substitute can read it back.
+      if (!local || local.status !== result.status) {
+        lines.push(`${result.voucherId}：${reservationStatuses[result.status]}（以柜台事实为准）`);
+      } else {
+        lines.push(`${result.voucherId}：${reservationStatuses[result.status]}`);
+      }
+      if (result.roundId) {
+        rememberFieldResult(site, result.roundId, {
+          voucherId: result.voucherId, topic: result.topic, status: result.status,
+          reservedAt: result.reservedAt, checkedInAt: result.checkedInAt, settledAt: result.settledAt,
+          exportedAt: result.exportedAt,
+        });
+      }
+      if (local) {
+        input.value = local.id;
+        showReservation(local);
+      }
+    }
+    counterImportResult.textContent = `已核对 ${lines.length} 笔柜台实际办理：${lines.join('；')}。`;
+  } catch (error) {
+    if (counterFile.files[0] === file) counterImportResult.textContent = error.message;
   }
 });
 
